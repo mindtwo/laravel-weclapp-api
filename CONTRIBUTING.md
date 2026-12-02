@@ -273,27 +273,18 @@ documenting filter operators (`-eq`, `-in`, dot-notation predicates), the
 `tags` and 42 path descriptions. **Read the YAML for behaviour, the JSON for
 structure.** `SpecFilesAgreeTest` pins the parts that must stay in sync.
 
-**Schemas use `allOf` composition.** Reading `components.schemas.<x>.properties`
-directly returns an empty array for most resources; the fields live behind
-`$ref`s that must be resolved recursively:
+**Schemas use `allOf` composition, and 33 resources have no schema of their
+own.** Reading `components.schemas.<x>.properties` directly returns an empty
+array for most resources, and a lookup list such as `articleAccountingCode`
+answers with the shared `customValue` schema. Look a resource up with
+`SpecReader::resourceProperties()`, which follows the GET-by-id `$ref` and
+resolves `allOf` recursively; `properties()` takes a schema name and throws for
+any other:
 
 ```php
-$resolve = function (string $name, array $seen = []) use (&$resolve, $schemas): array {
-    if (isset($seen[$name])) {
-        return [];
-    }
+use Mindtwo\LaravelWeclappApi\Spec\SpecReader;
 
-    $seen[$name] = true;
-    $out = [];
-
-    foreach ($schemas[$name]['allOf'] ?? [] as $sub) {
-        $out += isset($sub['$ref'])
-            ? $resolve(basename($sub['$ref']), $seen)
-            : ($sub['properties'] ?? []);
-    }
-
-    return $out + ($schemas[$name]['properties'] ?? []);
-};
+$properties = SpecReader::resourceProperties('articlePrice');
 ```
 
 `articlePrice` reports 0 properties unresolved and 16 resolved. Concluding "the
@@ -356,9 +347,10 @@ The inherited methods return:
   or just one page when `$filters` holds `page` (sorted by id unless it sorts)
 - `find(string|int $id): ?object` — `null` on 404
 - `count(array $filters = []): int`
-- `create(array)`, `update(string|int $id, array, bool $partial = false)`,
-  `delete(string|int $id)` — a `LazyResponseProxy`; `$partial` sends
-  `ignoreMissingProperties=true`
+- `create(array)`, `update(string|int $id, array, bool $partial = true)`,
+  `delete(string|int $id)` — a `LazyResponseProxy`; `update()` changes only
+  the given fields (`ignoreMissingProperties=true`), `partial: false` replaces
+  the whole record
 - `writes(): array` — the write operations the resource offers
 
 To walk a collection too large to hold, use the client's
@@ -403,9 +395,9 @@ proven to work whenever a consumer actually needs it.
 is both faster and more accurate than hand-writing it:
 
 ```bash
-php artisan weclapp:make-mirror opportunity              # migration + model + factory
-php artisan weclapp:make-mirror contract --dry           # list what would be written
-php artisan weclapp:make-mirror ticket --only=id,subject,ticketNumber
+vendor/bin/testbench weclapp:make-mirror opportunity              # migration + model + factory
+vendor/bin/testbench weclapp:make-mirror contract --dry           # list what would be written
+vendor/bin/testbench weclapp:make-mirror ticket --only=id,subject,ticketNumber
 ```
 
 The command is only registered in the package's own checkout: the spec under

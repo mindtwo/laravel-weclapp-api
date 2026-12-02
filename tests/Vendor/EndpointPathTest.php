@@ -22,7 +22,7 @@ it('addresses a single record through the /id/ segment', function (string $verb)
         'DELETE' => WeclappClient::articles()->delete(42)->status(),
     };
 
-    Http::assertSent(fn ($request) => str_ends_with($request->url(), '/article/id/42')
+    Http::assertSent(fn ($request) => str_ends_with((string) parse_url($request->url(), PHP_URL_PATH), '/article/id/42')
         && $request->method() === $verb);
 })->with(['GET', 'PUT', 'DELETE']);
 

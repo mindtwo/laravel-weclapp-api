@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Mindtwo\LaravelWeclappApi\Spec;
 
+use InvalidArgumentException;
 use RuntimeException;
 
 /**
@@ -76,9 +77,23 @@ class SpecReader
     }
 
     /**
+     * Every property of a resource's records — the entry point for anything
+     * keyed by resource name, since 33 resources have no schema of their own.
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    public static function resourceProperties(string $resource): array
+    {
+        return self::properties(self::schemaFor($resource) ?? $resource);
+    }
+
+    /**
      * Every property of a schema, with `allOf`/`$ref` composition flattened.
      *
      * @param array<string, true> $seen guards against recursive $refs
+     *
+     * @throws InvalidArgumentException for a name the spec has no schema for, such as
+     *                                  a resource whose records use another schema
      *
      * @return array<string, array<string, mixed>>
      */
@@ -92,7 +107,15 @@ class SpecReader
 
         /** @var array<string, array<string, mixed>> $schemas */
         $schemas = self::spec()['components']['schemas'] ?? [];
-        $definition = $schemas[$schema] ?? [];
+
+        if (! isset($schemas[$schema])) {
+            throw new InvalidArgumentException(sprintf(
+                'The spec has no schema "%s". Resources are looked up with resourceProperties().',
+                $schema,
+            ));
+        }
+
+        $definition = $schemas[$schema];
         $properties = [];
 
         foreach ($definition['allOf'] ?? [] as $part) {

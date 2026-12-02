@@ -22,12 +22,7 @@ class WeclappMakeMirrorCommand extends Command
 
     public function handle(): int
     {
-        // `argument()` is typed array|bool|string|null because the console component
-        // cannot know an argument is single-valued. Anything but a string is not a
-        // resource name, and the unknown-resource branch below is already the right
-        // answer for it.
         $resource = $this->argument('resource');
-        $resource = is_string($resource) ? $resource : '';
 
         if (! in_array($resource, SpecReader::resources(), true)) {
             $this->error("Unknown resource [{$resource}].");
@@ -155,7 +150,7 @@ class WeclappMakeMirrorCommand extends Command
             basename($migrationPath),
         ));
         $this->newLine();
-        $this->line('Then run the suite — MigrationPublishTagTest and FactorySpecEnumTest cover both.');
+        $this->line('Then run the suite — MigrationPublishTagTest and SyncRegistryTest cover both.');
     }
 
     private function registryEntry(MirrorBlueprint $blueprint): string
@@ -195,6 +190,7 @@ class WeclappMakeMirrorCommand extends Command
     private function migration(MirrorBlueprint $blueprint): string
     {
         $lines = [];
+        $table = $blueprint->table();
 
         foreach ($blueprint->columns as $column) {
             $call = match ($column['migration']) {
@@ -213,7 +209,13 @@ class WeclappMakeMirrorCommand extends Command
                 $call .= '->nullable()';
 
                 if ($column['is_id']) {
-                    $call .= '->index()';
+                    $index = "{$table}_{$column['name']}_index";
+
+                    // MySQL refuses identifiers over 64 characters, and PostgreSQL
+                    // truncates them at 63, where two long names could collide.
+                    $call .= strlen($index) > 63
+                        ? sprintf("->index('wc_%s_idx')", substr(md5($index), 0, 12))
+                        : '->index()';
                 }
             }
 
@@ -221,7 +223,6 @@ class WeclappMakeMirrorCommand extends Command
         }
 
         $body = implode(PHP_EOL, $lines);
-        $table = $blueprint->table();
 
         return <<<PHP
         <?php

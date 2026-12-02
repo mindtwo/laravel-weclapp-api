@@ -20,7 +20,7 @@ infer shape from a sampled API response.
 
 ## Use the generator when scaffolding a mirror
 
-`php artisan weclapp:make-mirror {resource}` already applies everything below --
+`vendor/bin/testbench weclapp:make-mirror {resource}` already applies everything below --
 allOf resolution, type and length mapping, enum-valid factory values, nested
 collections skipped. Reach for it before hand-writing a migration/model/factory.
 `--dry` previews, `--only=` trims. Its output is a starting point: trim columns
@@ -52,7 +52,7 @@ Both produced a green test suite and fixtures no real response could contain.
 use Mindtwo\LaravelWeclappApi\Spec\SpecReader;
 
 // The resource's own schema (via the GET-by-id response), allOf resolved.
-$properties = SpecReader::properties(SpecReader::schemaFor('articlePrice'));
+$properties = SpecReader::resourceProperties('articlePrice');
 ```
 
 **Never conclude "the spec has no schemas" from an unresolved read.** That

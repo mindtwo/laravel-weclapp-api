@@ -128,14 +128,15 @@ abstract class Endpoint
     }
 
     /**
-     * Update a record by id: a full replace, or with $partial only the given
-     * properties (send `version` too for optimistic locking).
+     * Update a record by id: only the given properties (send `version` too for
+     * optimistic locking), or with $partial false a full replace, which resets
+     * every property missing from $data.
      *
      * @param array<string, mixed> $data
      *
      * @throws BadMethodCallException when the resource is not updatable
      */
-    public function update(string|int $id, array $data, bool $partial = false): LazyResponseProxy
+    public function update(string|int $id, array $data, bool $partial = true): LazyResponseProxy
     {
         $this->guardWrite('update');
 

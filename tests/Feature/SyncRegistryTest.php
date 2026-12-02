@@ -18,7 +18,7 @@ it('maps only API fields the spec documents', function (SyncDefinition $definiti
         $this->markTestSkipped("[{$definition->endpoint}] is absent from the spec; its fields come from live reads.");
     }
 
-    $properties = SpecReader::properties($definition->endpoint);
+    $properties = SpecReader::resourceProperties($definition->endpoint);
     $unknown = [];
 
     foreach ([...$definition->map, ...$definition->dates] as $column => $field) {
@@ -43,7 +43,11 @@ it('maps only API fields the spec documents', function (SyncDefinition $definiti
 // fails on MySQL or PostgreSQL — mid-sync, on every run. SQLite does not report
 // the declared length either, hence reading the create migration itself.
 it('sizes every mapped string column for the longest value the spec allows', function (SyncDefinition $definition) {
-    $properties = SpecReader::properties(SpecReader::schemaFor($definition->endpoint) ?? $definition->endpoint);
+    if (! in_array($definition->endpoint, SpecReader::resources(), true)) {
+        $this->markTestSkipped("[{$definition->endpoint}] is absent from the spec; its lengths come from live reads.");
+    }
+
+    $properties = SpecReader::resourceProperties($definition->endpoint);
     $table = (new $definition->model)->getTable();
     $migration = (string) file_get_contents((string) glob(__DIR__."/../../database/migrations/*_create_{$table}_table.php")[0]);
 

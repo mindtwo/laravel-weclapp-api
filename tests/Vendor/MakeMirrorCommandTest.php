@@ -294,3 +294,24 @@ it('tells the package checkout from an install as a dependency', function (strin
     'a source install on Windows'            => ['C:\\app\\vendor\\mindtwo\\laravel-weclapp-api', false],
     'this checkout, as the provider sees it' => [str_replace('\\', '/', (string) realpath(__DIR__.'/../..')), true],
 ]);
+
+it('keeps every generated index name within what MySQL and PostgreSQL accept', function () {
+    $command = app()->make(Mindtwo\LaravelWeclappApi\Commands\WeclappMakeMirrorCommand::class);
+    $checked = 0;
+
+    foreach (SpecReader::resources() as $resource) {
+        $blueprint = MirrorBlueprint::for($resource);
+        $source = (string) (new ReflectionMethod($command, 'migration'))->invoke($command, $blueprint);
+
+        preg_match_all("/\\\$table->\\w+\\('(\\w+)'[^;]*->(index|unique)\\((?:'(\\w+)')?\\)/", $source, $matches, PREG_SET_ORDER);
+
+        foreach ($matches as $match) {
+            $name = ($match[3] ?? '') !== '' ? $match[3] : "{$blueprint->table()}_{$match[1]}_{$match[2]}";
+
+            expect(strlen($name))->toBeLessThanOrEqual(63, "{$resource}: {$name}");
+            $checked++;
+        }
+    }
+
+    expect($checked)->toBeGreaterThan(500);
+});

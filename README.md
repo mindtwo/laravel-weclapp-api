@@ -203,8 +203,11 @@ that a field is unsupported — and why the trap below exists at all.
 
 **PUT is a full replace, and omitting a field counts as changing it.** This turns a
 seemingly harmless partial update into a permission error. The spec's answer is
-`ignoreMissingProperties=true`, which `partial: true` sends; include `version` so
-Weclapp can refuse a stale write:
+`ignoreMissingProperties=true`, which a typed `update()` sends by default and the
+low-level `put()` sends with `partial: true`; include `version` so Weclapp can
+refuse a stale write. A typed update replaces the whole record only with
+`partial: false` — through `customers()` or `suppliers()` that also drops the
+party's role flag unless the payload carries it:
 
 ```php
 // 403 — the payload omits articleType, which reads as changing it
@@ -212,7 +215,7 @@ WeclappClient::put('article', $id, ['shortDescription1' => 'x']);
 
 // Changes only the given fields
 WeclappClient::put('article', $id, ['version' => $v, 'shortDescription1' => 'x'], partial: true);
-WeclappClient::articles()->update($id, ['version' => $v, 'shortDescription1' => 'x'], partial: true);
+WeclappClient::articles()->update($id, ['version' => $v, 'shortDescription1' => 'x']);
 
 // The full-replace form: re-read, merge, send the whole record back
 $record = (array) WeclappClient::find('article', $id);

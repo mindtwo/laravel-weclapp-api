@@ -37,7 +37,7 @@ it('seeds only enum values the spec allows', function (SyncDefinition $definitio
         $this->markTestSkipped("[{$definition->endpoint}] is absent from the spec; its values come from live reads.");
     }
 
-    $properties = SpecReader::properties($definition->endpoint);
+    $properties = SpecReader::resourceProperties($definition->endpoint);
     $enums = [];
 
     foreach ($definition->map as $column => $field) {
@@ -66,7 +66,7 @@ it('seeds only enum values the spec allows', function (SyncDefinition $definitio
 it('finds enum columns to check', function () {
     // Guards the test above against passing vacuously if enum resolution breaks.
     $definition = SyncRegistry::all()['sales-invoices'];
-    $properties = SpecReader::properties($definition->endpoint);
+    $properties = SpecReader::resourceProperties($definition->endpoint);
 
     expect(SpecReader::enumValues($properties['status']))->toContain('NEW')
         ->and(SpecReader::enumValues($properties['salesInvoiceType']))->toContain('STANDARD_INVOICE');
