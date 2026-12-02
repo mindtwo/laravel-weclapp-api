@@ -103,8 +103,7 @@ module.exports = {
                     "noteKeywords" : [
                         "BREAKING CHANGE",
                         "BREAKING CHANGES",
-                        "BREAKING-CHANGE",
-                        "BREAKING"
+                        "BREAKING-CHANGE"
                     ]
                 },
                 // conventionalcommits, like the notes generator below: the angular
@@ -123,8 +122,7 @@ module.exports = {
                     "noteKeywords" : [
                         "BREAKING CHANGE",
                         "BREAKING CHANGES",
-                        "BREAKING-CHANGE",
-                        "BREAKING"
+                        "BREAKING-CHANGE"
                     ]
                 },
                 "preset" : "conventionalcommits",
@@ -193,7 +191,13 @@ module.exports = {
                 }
             }
         ],
-        "@semantic-release/changelog",
+        [
+            "@semantic-release/changelog",
+            {
+                // Must match the head of CHANGELOG.md, or the notes land above the title.
+                "changelogTitle" : "# Changelog\n\nAll notable changes to `laravel-weclapp-api` will be documented in this file."
+            }
+        ],
         [
             "@semantic-release/git",
             {
