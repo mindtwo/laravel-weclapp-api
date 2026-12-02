@@ -9,6 +9,7 @@ use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Collection;
 use Mindtwo\LaravelWeclappApi\Http\LazyResponseProxy;
 use Mindtwo\LaravelWeclappApi\WeclappClient;
+use stdClass;
 use Symfony\Component\HttpFoundation\Request;
 
 /**
@@ -73,7 +74,7 @@ abstract class Endpoint
      *
      * @throws RequestException
      *
-     * @return Collection<int, object>
+     * @return Collection<int, stdClass>
      */
     public function query(array $filters = []): Collection
     {
@@ -84,6 +85,8 @@ abstract class Endpoint
      * Fetch a single record by id, or null when it does not exist.
      *
      * @throws RequestException
+     *
+     * @return stdClass|null
      */
     public function find(string|int $id): ?object
     {

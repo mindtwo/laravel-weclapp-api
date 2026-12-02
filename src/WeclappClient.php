@@ -175,6 +175,7 @@ use Mindtwo\LaravelWeclappApi\Http\Endpoints\WeclappOs;
 use Mindtwo\LaravelWeclappApi\Http\Endpoints\WorkScheduleProfile;
 use Psr\Http\Message\RequestInterface;
 use RuntimeException;
+use stdClass;
 use Symfony\Component\HttpFoundation\Request;
 use Throwable;
 use UnexpectedValueException;
@@ -307,7 +308,7 @@ class WeclappClient
      * @throws InvalidArgumentException for an `offset` without `page`
      * @throws UnexpectedValueException when Weclapp ignores the cursor or `page`, or returns records without an id
      *
-     * @return Collection<int, object>
+     * @return Collection<int, stdClass>
      */
     public function get(string $endpoint, array $params = []): Collection
     {
@@ -355,9 +356,9 @@ class WeclappClient
      *
      * @throws InvalidArgumentException for `page` or `offset`, which address a single page
      *
-     * @return LazyCollection<int, object> iterating it throws RequestException on a failed
-     *                                     page, and UnexpectedValueException when Weclapp ignores
-     *                                     the cursor or `page`, or returns records without an id
+     * @return LazyCollection<int, stdClass> iterating it throws RequestException on a failed
+     *                                       page, and UnexpectedValueException when Weclapp ignores
+     *                                       the cursor or `page`, or returns records without an id
      */
     public function lazy(string $endpoint, array $params = []): LazyCollection
     {
@@ -379,7 +380,7 @@ class WeclappClient
     /**
      * @param array<string, mixed> $params
      *
-     * @return Generator<int, object>
+     * @return Generator<int, stdClass>
      */
     private function walk(string $endpoint, array $params): Generator
     {
@@ -462,7 +463,7 @@ class WeclappClient
      *
      * @throws UnexpectedValueException
      *
-     * @return list<object>
+     * @return list<stdClass>
      */
     private function records(Response $response, string $endpoint): array
     {
@@ -472,7 +473,7 @@ class WeclappClient
             throw new UnexpectedValueException(sprintf('Weclapp answered /%s without a result list.', $endpoint));
         }
 
-        return array_values(array_filter($body->result, 'is_object'));
+        return array_values(array_filter($body->result, static fn (mixed $record): bool => $record instanceof stdClass));
     }
 
     /**
@@ -496,6 +497,9 @@ class WeclappClient
      * Fetch a single record by id. Returns null on a 404.
      *
      * @throws RequestException
+     * @throws UnexpectedValueException when a 2xx carries no JSON object
+     *
+     * @return stdClass|null
      */
     public function find(string $endpoint, string|int $id): ?object
     {
@@ -507,7 +511,13 @@ class WeclappClient
 
         $response->throw();
 
-        return $response->object();
+        $record = $response->object();
+
+        if (! $record instanceof stdClass) {
+            throw new UnexpectedValueException(sprintf('Weclapp answered /%s/id/%s without a record.', $endpoint, $id));
+        }
+
+        return $record;
     }
 
     /**
