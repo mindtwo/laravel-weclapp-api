@@ -689,6 +689,20 @@ it('archives nothing when a later page fails, since the read is then partial', f
     expect(Party::query()->where('weclapp_id', 70001)->exists())->toBeTrue();
 });
 
+it('archives nothing when a later page answers 200 without a result list', function () {
+    config()->set('weclapp-api.page_size', 1);
+    Party::factory()->create(['weclapp_id' => 70001]);
+    Http::fakeSequence()
+        ->push(['result' => [['id' => 12345, 'customer' => true]]], 200)
+        ->push('', 200);
+
+    $this->artisan('weclapp:sync parties')
+        ->expectsOutputToContain('without a result list')
+        ->assertFailed();
+
+    expect(Party::query()->where('weclapp_id', 70001)->exists())->toBeTrue();
+});
+
 it('reports nothing archived when the mirror already matches', function () {
     Article::factory()->create(['weclapp_id' => 20001]);
 

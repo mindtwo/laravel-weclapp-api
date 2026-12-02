@@ -45,6 +45,12 @@ class WeclappApiCallJob implements ShouldQueue
     public int $timeout;
 
     /**
+     * A POST the worker kills may already have reached Weclapp, so a timeout
+     * fails it rather than letting the queue send it again.
+     */
+    public bool $failOnTimeout;
+
+    /**
      * @param array<string, mixed> $body
      * @param array<string, mixed> $queryParams
      */
@@ -63,6 +69,8 @@ class WeclappApiCallJob implements ShouldQueue
         $this->timeout = (int) config('weclapp-api.http.timeout', 60)
             + (int) config('weclapp-api.http.connect_timeout', 10)
             + 5;
+
+        $this->failOnTimeout = ! $this->idempotent();
     }
 
     public function retryUntil(): DateTimeInterface
@@ -97,12 +105,24 @@ class WeclappApiCallJob implements ShouldQueue
                 },
             );
         } catch (ConnectionException $e) {
-            if ($this->idempotent() && $this->withinBudget()) {
-                $backoff = $this->backoff();
+            $backoff = $this->backoff();
+            $delay = $backoff[$this->attempts() - 1] ?? (int) end($backoff);
 
-                $this->release($backoff[$this->attempts() - 1] ?? (int) end($backoff));
+            if ($this->idempotent() && $this->withinBudget($delay)) {
+                $this->release($delay);
 
                 return;
+            }
+
+            $this->fail($e);
+
+            return;
+        } catch (Throwable $e) {
+            // Anything else, such as a connection dropped after the status line,
+            // may follow a request Weclapp received; re-running a POST could
+            // create the record twice.
+            if ($this->idempotent()) {
+                throw $e;
             }
 
             $this->fail($e);
@@ -120,15 +140,22 @@ class WeclappApiCallJob implements ShouldQueue
             return;
         }
 
+        $exception = WeclappApiCallFailedException::fromResponse($this->endpoint, $this->method, $response);
         $channel = config('weclapp-api.logging.channel');
 
-        Log::channel(is_string($channel) && $channel !== '' ? $channel : null)->warning('Weclapp API call failed (terminal)', [
-            'endpoint' => $this->endpoint,
-            'method'   => $this->method,
-            'status'   => $response->status(),
-        ]);
+        // A broken log channel must not throw out of handle(): the worker would
+        // run the job again and send the request a second time.
+        try {
+            Log::channel(is_string($channel) && $channel !== '' ? $channel : null)->warning('Weclapp API call failed (terminal)', [
+                'endpoint' => $this->endpoint,
+                'method'   => $this->method,
+                'status'   => $response->status(),
+            ]);
+        } catch (Throwable $e) {
+            report($e);
+        }
 
-        $this->fail(WeclappApiCallFailedException::fromResponse($this->endpoint, $this->method, $response));
+        $this->fail($exception);
     }
 
     /**
@@ -170,7 +197,7 @@ class WeclappApiCallJob implements ShouldQueue
     {
         return ! $response->successful()
             && ($response->status() === 429 || ($response->status() >= 500 && $this->idempotent()))
-            && $this->withinBudget();
+            && $this->withinBudget($this->retryAfterSeconds($response));
     }
 
     /**
@@ -185,8 +212,12 @@ class WeclappApiCallJob implements ShouldQueue
      * Only a real queue worker runs a released job again. On the sync driver,
      * or when handle() is called without a job, release() is a no-op, so the
      * attempt has to be final rather than silently dropped.
+     *
+     * A release that would only come back after the deadline is not a retry:
+     * the worker would fail that pickup without sending anything, and this
+     * attempt, with Weclapp's own answer, has to carry the outcome instead.
      */
-    private function withinBudget(): bool
+    private function withinBudget(int $delay): bool
     {
         if ($this->job === null || $this->job instanceof SyncJob) {
             return false;
@@ -194,17 +225,21 @@ class WeclappApiCallJob implements ShouldQueue
 
         $until = $this->job->retryUntil();
 
-        return $until === null || $until > now()->getTimestamp();
+        return $until === null || $until > now()->getTimestamp() + $delay;
     }
 
+    /**
+     * Weclapp sends no Retry-After, and the spec asks for exponential backoff,
+     * so the wait doubles from 30 s per attempt; both are capped at 5 minutes.
+     */
     private function retryAfterSeconds(Response $response): int
     {
         $retryAfter = $response->header('Retry-After');
 
         if (is_numeric($retryAfter)) {
-            return max(1, (int) $retryAfter);
+            return min(300, max(1, (int) $retryAfter));
         }
 
-        return 30;
+        return (int) min(300, 30 * 2 ** max(0, $this->attempts() - 1));
     }
 }

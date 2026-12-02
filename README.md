@@ -309,9 +309,11 @@ dispatch($job); // or batch several with Bus::batch([...])
 A queued call is throttled by the `weclapp-api-jobs` rate limiter and keeps
 being retried — after a throttle or a `429`, and for `PUT`/`DELETE` also after
 a `5xx` or a connection error — for up to an hour from dispatch before it
-fails. A `POST` that gets a `5xx` or no answer fails at once, as on the
-synchronous path: Weclapp may already have created the record, and sending it
-again could create a second one. A refusal (`4xx`) fails at once. A call whose
+fails. Without a `Retry-After` the wait doubles from 30 seconds per attempt, up
+to 5 minutes. A `POST` that gets a `5xx` or no answer, or whose attempt throws
+or outlives the worker's timeout, fails at once, as on the synchronous path:
+Weclapp may already have created the record, and sending it again could create
+a second one. A refusal (`4xx`) fails at once. A call whose
 batch was cancelled is skipped. Retrying needs a real queue worker: on the
 `sync` driver, or when the job is handled directly, nothing would run a
 released job again, so every answer is final there.
@@ -327,7 +329,8 @@ event for every answer Weclapp sends, success or failure, so consumers can react
 without threading return values through the call stack. A queued call reports
 every answered attempt: an event whose `final` is `false` is a `429` or `5xx`
 the job is about to retry, and the attempt that ends the call — success,
-refusal, or budget exhausted — carries `final = true`.
+refusal, or budget exhausted — carries `final = true`. A dry run carries
+`dryRun = true`: Weclapp answered, but nothing changed.
 
 A request that gets no answer at all (timeout, dropped connection) throws a
 `ConnectionException`. It is reported as an event with status `0` only by the
@@ -343,7 +346,7 @@ a status-`0` event are not shielded that way, so keep them from throwing.
 Every documented resource has a typed class, so the generic methods are for what
 falls outside that: undocumented resources, ad-hoc reads, and the ~190 nested
 action paths. `get()`, `find()` and `count()` work on resource collections and
-records; actions go through `post()`, `download()` or the raw `client()`:
+records; actions go through `post()`, `download()` or `upload()`:
 
 ```php
 WeclappClient::get('article', ['articleNumber-eq' => 'A-1']); // paginated Collection
@@ -356,7 +359,9 @@ WeclappClient::delete('ticket', 9);                           // bool
 
 `get()` pages by id cursor (`sort=id`, `id-gt`), so it suits collections whose
 records carry an `id`. A one-off action read that takes no paging parameters
-goes through the raw client, which sends exactly what you give it:
+goes through the raw client, which sends exactly what you give it. It is for
+reads: a write sent through it skips the completion event, and while writes are
+suppressed it throws a `LogicException` instead of sending.
 
 ```php
 WeclappClient::client()->get('salesChannel/activeSalesChannels')->json('result');
@@ -406,8 +411,10 @@ the empty response it returns.
 Mutating requests (`POST`/`PUT`/`DELETE`) can be suppressed so no data leaves
 your environment. When `weclapp-api.writes_enabled` is explicitly `false`, writes
 are logged and skipped (returning a neutral response), while reads continue
-normally. The default is live everywhere except the `local` and `testing`
-environments; a missing flag never blocks production. Override with:
+normally. A write sent through the raw `client()` is refused with a
+`LogicException` rather than skipped. The default is live everywhere except the
+`local` and `testing` environments; a missing flag never blocks production.
+Override with:
 
 ```
 MINDTWO_WECLAPP_WRITES_ENABLED=true

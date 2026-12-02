@@ -17,6 +17,7 @@ class WeclappApiCallCompleted
      *                         (e.g. the writes-enabled toggle short-circuited it)
      * @param bool $final False when this attempt will be retried — a queued call
      *                    reports every attempt, and only the last one is its outcome
+     * @param bool $dryRun True when Weclapp only validated the write and changed nothing
      */
     public function __construct(
         public string $endpoint,
@@ -26,6 +27,7 @@ class WeclappApiCallCompleted
         public bool $successful,
         public bool $suppressed = false,
         public bool $final = true,
+        public bool $dryRun = false,
     ) {}
 
     public function wasSuccessful(): bool

@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 use Carbon\CarbonInterval;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Events\ResponseReceived;
 use Illuminate\Http\Client\RequestException;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
@@ -627,4 +629,95 @@ it('clamps a requested page size to what Weclapp allows', function () {
     WeclappClient::get('party', ['page' => 1, 'pageSize' => 5000]);
 
     Http::assertSent(fn ($request) => query($request)['pageSize'] === '1000');
+});
+
+describe('a page without a result list', function () {
+    it('fails the walk instead of ending it as if the collection were complete', function (mixed $body) {
+        Http::fakeSequence()
+            ->push(['result' => [['id' => '1'], ['id' => '2']]], 200)
+            ->push($body, 200);
+
+        expect(fn () => WeclappClient::lazy('party')->all())->toThrow(UnexpectedValueException::class, 'without a result list');
+    })->with([
+        'empty body'  => [''],
+        'html'        => ['<html>maintenance</html>'],
+        'no result'   => [['status' => 'ok']],
+        'result null' => [['result' => null]],
+    ]);
+
+    it('fails a requested page too', function () {
+        Http::fake(['*' => Http::response('', 200)]);
+
+        expect(fn () => WeclappClient::get('party', ['page' => 1]))->toThrow(UnexpectedValueException::class);
+    });
+});
+
+describe('the raw client', function () {
+    it('refuses a write while writes are suppressed, sending nothing', function () {
+        config()->set('weclapp-api.writes_enabled', false);
+        Http::fake();
+
+        expect(fn () => WeclappClient::client()->post('quotation', ['foo' => 'bar']))->toThrow(LogicException::class, 'suppressed');
+
+        Http::assertNothingSent();
+    });
+
+    it('still reads while writes are suppressed', function () {
+        config()->set('weclapp-api.writes_enabled', false);
+        Http::fake(['*' => Http::response(['result' => []], 200)]);
+
+        expect(WeclappClient::client()->get('salesChannel/activeSalesChannels')->successful())->toBeTrue();
+    });
+
+    it('sends a write when writes are enabled', function () {
+        config()->set('weclapp-api.writes_enabled', true);
+        Http::fake(['*' => Http::response(['id' => '1'], 201)]);
+
+        expect(WeclappClient::client()->post('quotation', ['foo' => 'bar'])->status())->toBe(201);
+    });
+});
+
+it('does not resend a write whose answer a ResponseReceived listener failed on', function () {
+    config()->set('weclapp-api.http.retry_times', 3);
+    config()->set('weclapp-api.http.retry_sleep', 0);
+    Http::fake(['*' => Http::response(['id' => '7'], 200)]);
+    Event::listen(ResponseReceived::class, function (): void {
+        throw new RuntimeException('listener broke');
+    });
+
+    expect(fn () => WeclappClient::put('article', 7, ['name' => 'x']))->toThrow(RuntimeException::class, 'listener broke');
+
+    Http::assertSentCount(1);
+});
+
+it('retries only a 429 on a Laravel release that does not pass the method', function () {
+    $when = (fn () => $this->retryWhenCallback)->call(WeclappClient::client());
+
+    $exception = fn (int $status) => new RequestException(new Response(new GuzzleHttp\Psr7\Response($status)));
+
+    expect($when($exception(429), WeclappClient::client()))->toBeTrue()
+        ->and($when($exception(503), WeclappClient::client()))->toBeFalse();
+});
+
+describe('dry runs', function () {
+    beforeEach(function () {
+        Event::fake([WeclappApiCallCompleted::class]);
+        Http::fake(['*' => Http::response(['id' => '1'], 200)]);
+    });
+
+    it('reports a dry run as one, on every write', function (Closure $write) {
+        $write();
+
+        Event::assertDispatched(WeclappApiCallCompleted::class, fn ($e) => $e->dryRun === true);
+    })->with([
+        'post'   => [fn () => WeclappClient::post('quotation', [], dryRun: true)],
+        'put'    => [fn () => WeclappClient::put('article', 7, [], dryRun: true)],
+        'delete' => [fn () => WeclappClient::delete('article', 7, dryRun: true)],
+    ]);
+
+    it('reports a real write as no dry run', function () {
+        WeclappClient::put('article', 7, [], partial: true);
+
+        Event::assertDispatched(WeclappApiCallCompleted::class, fn ($e) => $e->dryRun === false);
+    });
 });

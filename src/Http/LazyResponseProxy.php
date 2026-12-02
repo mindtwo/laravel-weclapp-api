@@ -36,10 +36,10 @@ class LazyResponseProxy implements ArrayAccess
     protected ?Response $response = null;
 
     /**
-     * A request that got no answer; it is thrown again on every later access
-     * instead of sending the request a second time.
+     * Whatever the send threw — no answer, or a failure after one; it is thrown
+     * again on every later access instead of sending the request a second time.
      */
-    protected ?ConnectionException $failure = null;
+    protected ?Throwable $failure = null;
 
     protected WeclappApiCallJob $job;
 
@@ -103,11 +103,13 @@ class LazyResponseProxy implements ArrayAccess
 
         try {
             return $this->response = $this->api->send($this->method, $this->endpoint, $this->body, $this->configure());
-        } catch (ConnectionException $e) {
+        } catch (Throwable $e) {
             $this->failure = $e;
 
             // send() reports responses; a request that never got one is reported here.
-            WeclappApiCallCompleted::dispatch($this->endpoint, $this->method, ['error' => $e->getMessage()], 0, false);
+            if ($e instanceof ConnectionException) {
+                WeclappApiCallCompleted::dispatch($this->endpoint, $this->method, ['error' => $e->getMessage()], 0, false);
+            }
 
             throw $e;
         }

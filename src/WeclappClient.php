@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\LazyCollection;
 use InvalidArgumentException;
+use LogicException;
 use Mindtwo\LaravelWeclappApi\Events\WeclappApiCallCompleted;
 use Mindtwo\LaravelWeclappApi\Http\Endpoints\AccountingTransaction;
 use Mindtwo\LaravelWeclappApi\Http\Endpoints\Approval;
@@ -172,6 +173,7 @@ use Mindtwo\LaravelWeclappApi\Http\Endpoints\WarehouseStockMovement;
 use Mindtwo\LaravelWeclappApi\Http\Endpoints\Webhook;
 use Mindtwo\LaravelWeclappApi\Http\Endpoints\WeclappOs;
 use Mindtwo\LaravelWeclappApi\Http\Endpoints\WorkScheduleProfile;
+use Psr\Http\Message\RequestInterface;
 use RuntimeException;
 use Symfony\Component\HttpFoundation\Request;
 use Throwable;
@@ -185,6 +187,11 @@ class WeclappClient
      * Built per call from current config rather than cached so it always binds
      * to the live HTTP factory and configuration — important for Http::fake()
      * and config overrides in tests, and for reuse by the lazy proxy and job.
+     *
+     * Meant for reads. A write sent through it bypasses send(), so it carries no
+     * completion event; while writes are suppressed it is refused outright.
+     *
+     * @throws LogicException on a write while writes are suppressed
      */
     public function client(): PendingRequest
     {
@@ -210,10 +217,24 @@ class WeclappClient
             ])
             ->timeout((int) config('weclapp-api.http.timeout', 60))
             ->connectTimeout((int) config('weclapp-api.http.connect_timeout', 10))
+            // send() returns before building a client while writes are suppressed,
+            // so this only stops a write sent through the raw client.
+            ->withRequestMiddleware(function (RequestInterface $request): RequestInterface {
+                if ($this->isMutating($request->getMethod()) && $this->writesSuppressed()) {
+                    throw new LogicException(sprintf(
+                        'Writes to Weclapp are suppressed; %s %s was not sent. Use post(), put(), delete() or upload().',
+                        $request->getMethod(),
+                        $request->getUri()->getPath(),
+                    ));
+                }
+
+                return $request;
+            })
             ->retry(
                 (int) config('weclapp-api.http.retry_times', 3),
                 fn (int $attempt, Throwable $e): int => $this->retryDelay($attempt, $e),
-                fn (Throwable $e, PendingRequest $request, ?string $method): bool => $this->shouldRetry($e, $method),
+                // Laravel before 12.17 calls this without the method; only a 429 retries then.
+                fn (Throwable $e, PendingRequest $request, ?string $method = null): bool => $this->shouldRetry($e, $method),
                 throw: false,
             );
     }
@@ -242,7 +263,9 @@ class WeclappClient
             return $status === 429 || ($status >= 500 && $idempotent);
         }
 
-        return $idempotent;
+        // Anything else, such as a ResponseReceived listener that throws, came
+        // after Weclapp answered; sending again would repeat a finished write.
+        return $e instanceof ConnectionException && $idempotent;
     }
 
     /**
@@ -300,7 +323,7 @@ class WeclappClient
 
             $response->throw();
 
-            return collect(array_values(array_filter((array) ($response->object()->result ?? []), 'is_object')));
+            return collect($this->records($response, $endpoint));
         }
 
         return collect($this->lazy($endpoint, $params)->all());
@@ -384,10 +407,7 @@ class WeclappClient
 
             $response->throw();
 
-            $batch = array_values(array_filter(
-                (array) ($response->object()->result ?? []),
-                'is_object',
-            ));
+            $batch = $this->records($response, $endpoint);
 
             $pageLastId = $batch === [] ? null : (end($batch)->id ?? null);
 
@@ -431,6 +451,28 @@ class WeclappClient
             $lastId = $pageLastId ?? $lastId;
             $previousFirstId = $firstId;
         } while ($batch !== []);
+    }
+
+    /**
+     * The records of one collection page.
+     *
+     * A 2xx without a `result` array (a maintenance page, an empty body) would
+     * otherwise read as an empty page and end the walk as if the collection were
+     * complete, and the sync would archive every record behind it.
+     *
+     * @throws UnexpectedValueException
+     *
+     * @return list<object>
+     */
+    private function records(Response $response, string $endpoint): array
+    {
+        $body = $response->object();
+
+        if (! is_object($body) || ! isset($body->result) || ! is_array($body->result)) {
+            throw new UnexpectedValueException(sprintf('Weclapp answered /%s without a result list.', $endpoint));
+        }
+
+        return array_values(array_filter($body->result, 'is_object'));
     }
 
     /**
@@ -556,6 +598,10 @@ class WeclappClient
             default                => throw new InvalidArgumentException("Unsupported HTTP method: {$method}"),
         };
 
+        // Read from the built request rather than passed in, so every caller's
+        // dry run is reported as one, however it set the flag.
+        $dryRun = filter_var($client->getOptions()['query']['dryRun'] ?? false, FILTER_VALIDATE_BOOLEAN);
+
         // A listener that throws must not turn a sent request into a failed one —
         // on the queue that would re-run the job and send the write again.
         try {
@@ -567,6 +613,7 @@ class WeclappClient
                 $response->successful(),
                 false,
                 $isFinal === null || $isFinal($response),
+                $dryRun,
             );
         } catch (Throwable $e) {
             report($e);

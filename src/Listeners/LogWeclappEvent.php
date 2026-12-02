@@ -24,6 +24,7 @@ class LogWeclappEvent
             'successful' => $event->successful,
             'suppressed' => $event->suppressed,
             'final'      => $event->final,
+            'dry_run'    => $event->dryRun,
         ];
 
         if (config('weclapp-api.logging.include_payload', false)) {

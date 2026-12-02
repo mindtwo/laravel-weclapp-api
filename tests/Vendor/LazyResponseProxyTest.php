@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Events\ResponseReceived;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Mindtwo\LaravelWeclappApi\Events\WeclappApiCallCompleted;
@@ -204,4 +205,20 @@ describe('a proxy nobody reads', function () {
             WeclappClient::tickets()->delete(9);
         })();
     });
+});
+
+it('throws a failure after the answer again instead of resending, and reports no status 0', function () {
+    Event::fake([WeclappApiCallCompleted::class]);
+    Http::fake(['*' => Http::response(['id' => 'q-1'], 201)]);
+    Event::listen(ResponseReceived::class, function (): void {
+        throw new RuntimeException('listener broke');
+    });
+
+    $proxy = WeclappClient::quotations()->create(['customerId' => '5']);
+
+    expect(fn () => $proxy->status())->toThrow(RuntimeException::class, 'listener broke')
+        ->and(fn () => $proxy->status())->toThrow(RuntimeException::class, 'listener broke');
+
+    Http::assertSentCount(1);
+    Event::assertNotDispatched(WeclappApiCallCompleted::class, fn ($e) => $e->statusCode === 0);
 });

@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Events\ResponseReceived;
 use Illuminate\Queue\Jobs\FakeJob;
 use Illuminate\Queue\Middleware\RateLimited;
 use Illuminate\Queue\Middleware\SkipIfBatchCancelled;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Mindtwo\LaravelWeclappApi\Events\WeclappApiCallCompleted;
 use Mindtwo\LaravelWeclappApi\Exceptions\WeclappApiCallFailedException;
@@ -244,4 +246,133 @@ describe('attempt events', function () {
         $job->assertNotFailed();
         Http::assertSentCount(1);
     });
+});
+
+/**
+ * A job whose dispatch-time retry budget ends in the given number of seconds.
+ */
+function jobEndingIn(int $seconds): FakeJob
+{
+    return new class($seconds) extends FakeJob
+    {
+        public function __construct(private int $seconds) {}
+
+        public function retryUntil()
+        {
+            return now()->addSeconds($this->seconds)->getTimestamp();
+        }
+    };
+}
+
+describe('a send that throws after Weclapp answered', function () {
+    beforeEach(function () {
+        Http::fake(['*' => Http::response(['id' => 'q-1'], 201)]);
+        Event::listen(ResponseReceived::class, function (): void {
+            throw new RuntimeException('listener broke');
+        });
+    });
+
+    it('fails a POST instead of letting the worker send it again', function () {
+        $job = (new WeclappApiCallJob('quotation', 'POST', ['foo' => 'bar']))->withFakeQueueInteractions();
+        $job->handle();
+
+        $job->assertFailedWith(RuntimeException::class);
+        $job->assertNotReleased();
+        Http::assertSentCount(1);
+    });
+
+    it('lets a PUT throw, since sending it again changes nothing', function () {
+        $job = (new WeclappApiCallJob('article/id/9', 'PUT', ['name' => 'New']))->withFakeQueueInteractions();
+
+        expect(fn () => $job->handle())->toThrow(RuntimeException::class, 'listener broke');
+    });
+});
+
+it('fails a POST on a worker timeout but lets a PUT or DELETE run again', function (string $method, bool $fails) {
+    expect((new WeclappApiCallJob('quotation', $method))->failOnTimeout)->toBe($fails);
+})->with([
+    'POST'   => ['POST', true],
+    'PUT'    => ['PUT', false],
+    'DELETE' => ['DELETE', false],
+]);
+
+it('fails a refusal even when the log channel throws', function () {
+    Http::fake(['*' => Http::response(['detail' => 'nope'], 422)]);
+    Log::shouldReceive('channel')->andThrow(new RuntimeException('log broke'));
+    $handler = Mockery::mock(ExceptionHandler::class);
+    $handler->shouldReceive('report')->once();
+    app()->instance(ExceptionHandler::class, $handler);
+
+    $job = (new WeclappApiCallJob('article/id/9', 'PUT', ['name' => 'New']))->withFakeQueueInteractions();
+    $job->handle();
+
+    $job->assertFailedWith(WeclappApiCallFailedException::class);
+});
+
+describe('the retry budget', function () {
+    it('makes the last answer final when its release would come back after the deadline', function () {
+        Event::fake([WeclappApiCallCompleted::class]);
+        Http::fake(['*' => Http::response('', 429)]);
+
+        $job = new WeclappApiCallJob('article/id/9', 'PUT', ['name' => 'New']);
+        $job->setJob(jobEndingIn(20));
+        $job->handle();
+
+        expect($job->job->isReleased())->toBeFalse()
+            ->and($job->job->hasFailed())->toBeTrue();
+        Event::assertDispatched(WeclappApiCallCompleted::class, fn ($e) => $e->statusCode === 429 && $e->final === true);
+    });
+
+    it('still releases when the wait fits before the deadline', function () {
+        Http::fake(['*' => Http::response('', 429)]);
+
+        $job = new WeclappApiCallJob('article/id/9', 'PUT', ['name' => 'New']);
+        $job->setJob(jobEndingIn(60));
+        $job->handle();
+
+        expect($job->job->isReleased())->toBeTrue();
+    });
+
+    it('fails a connection error whose backoff would outlast the deadline', function () {
+        Http::fake(fn () => throw new ConnectionException('timed out'));
+
+        $job = new WeclappApiCallJob('article/id/9', 'PUT', ['name' => 'New']);
+        $job->setJob(jobEndingIn(5));
+        $job->handle();
+
+        expect($job->job->hasFailed())->toBeTrue();
+    });
+});
+
+it('doubles the wait per attempt without Retry-After, up to five minutes', function (int $attempts, int $wait) {
+    Http::fake(['*' => Http::response('', 503)]);
+
+    $job = (new WeclappApiCallJob('article/id/9', 'PUT', ['name' => 'New']))->withFakeQueueInteractions();
+    $job->job->attempts = $attempts;
+    $job->handle();
+
+    $job->assertReleased($wait);
+})->with([
+    'first'  => [1, 30],
+    'second' => [2, 60],
+    'fourth' => [4, 240],
+    'tenth'  => [10, 300],
+]);
+
+it('caps a Retry-After at five minutes', function () {
+    Http::fake(['*' => Http::response('', 429, ['Retry-After' => '3600'])]);
+
+    $job = (new WeclappApiCallJob('article/id/9', 'PUT', ['name' => 'New']))->withFakeQueueInteractions();
+    $job->handle();
+
+    $job->assertReleased(300);
+});
+
+it('reports a queued dry run as one', function () {
+    Event::fake([WeclappApiCallCompleted::class]);
+    Http::fake(['*' => Http::response([], 200)]);
+
+    (new WeclappApiCallJob('article/id/9', 'PUT', ['name' => 'New'], ['dryRun' => 'true']))->handle();
+
+    Event::assertDispatched(WeclappApiCallCompleted::class, fn ($e) => $e->dryRun === true);
 });
