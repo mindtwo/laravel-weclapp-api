@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Mindtwo\LaravelWeclappApi\Commands\Concerns;
 
 use Closure;
+use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Client\HttpClientException;
 use Illuminate\Support\Facades\Cache;
@@ -40,11 +41,30 @@ trait RunsSyncDefinitions
      */
     private const int LOCK_SECONDS = 86400;
 
+    private ?Lock $heldLock = null;
+
+    /**
+     * The cache key of an entity's lock, for releasing one a killed run left behind.
+     */
+    public static function lockKey(string $database, string $slug): string
+    {
+        return self::LOCK_PREFIX.$database.':'.$slug;
+    }
+
     /**
      * @param Closure(SyncDefinition, string): void $sync runs one definition and prints its result
      */
     protected function runSyncDefinitions(Closure $sync): int
     {
+        // A stopped run (deploy, supervisor, Ctrl-C) never reaches its finally, so
+        // the lock would block the entity for a day. Trapping the signal replaces
+        // its default handling, hence the exit. SIGKILL cannot be trapped.
+        $this->trap(fn (): array => [SIGTERM, SIGINT], function (int $signal): never {
+            $this->heldLock?->release();
+
+            exit(128 + $signal);
+        });
+
         $all = SyncRegistry::all();
 
         $entity = $this->argument('entity');
@@ -72,7 +92,7 @@ trait RunsSyncDefinitions
             // Per database as well: tenants with their own mirror, or apps sharing one
             // cache store, must not skip each other's entities.
             $lock = Cache::lock(
-                self::LOCK_PREFIX.$model->getConnection()->getDatabaseName().':'.$slug,
+                self::lockKey($model->getConnection()->getDatabaseName(), $slug),
                 self::LOCK_SECONDS,
             );
 
@@ -83,6 +103,8 @@ trait RunsSyncDefinitions
                 continue;
             }
 
+            $this->heldLock = $lock;
+
             try {
                 $sync($definition, $slug);
             } catch (HttpClientException|QueryException|UnexpectedValueException $e) {
@@ -90,6 +112,7 @@ trait RunsSyncDefinitions
                 $failed = true;
             } finally {
                 $lock->release();
+                $this->heldLock = null;
             }
         }
 

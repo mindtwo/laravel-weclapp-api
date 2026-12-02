@@ -451,12 +451,29 @@ stop the ones after it; the command then exits non-zero so a scheduler notices.
 Two runs of the same entity never overlap: both commands take the same cache
 lock per entity and database, so a slow nightly `weclapp:sync` and an hourly
 `weclapp:update` cannot write one mirror at once, while tenants with their own
-database, or apps sharing one cache store, do not block each other. The lock is
+database, or apps sharing one cache store with differently named databases, do
+not block each other. The lock is
 taken by the two commands; calling `EntitySynchronizer` directly bypasses it. An entity whose lock is held
 is skipped with a warning and the run exits non-zero; other entities still
-run. The lock expires after 24 hours, so a crashed run cannot block the mirror
-for longer. It needs a cache store that supports locks (`file`, `database`,
-`redis`, `memcached`, `dynamodb` or `array`).
+run.
+
+A run stopped with `SIGTERM` or `SIGINT` (a deploy, a supervisor stop, Ctrl-C)
+releases its lock before it exits. A run killed outright (`SIGKILL`, the OOM
+killer, a reboot) cannot, and its entity stays locked until the lock expires
+after 24 hours. To free it sooner, once you are sure no run is still going:
+
+```php
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Mindtwo\LaravelWeclappApi\Commands\WeclappSyncCommand;
+
+Cache::lock(WeclappSyncCommand::lockKey(DB::connection()->getDatabaseName(), 'parties'))->forceRelease();
+```
+
+The lock needs a cache store that every process running the commands shares and
+that supports locks: `database`, `redis`, `memcached` or `dynamodb`, or `file`
+when everything runs on one server. The `array` store lives in one process, so
+it never stops a second run.
 
 Supported sync entities: `parties`, `article-categories`, `articles`, `users`,
 `quotations`, `sales-orders`, `projects`, `article-prices`, `sales-invoices`.

@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
+use Mindtwo\LaravelWeclappApi\Commands\WeclappSyncCommand;
 use Mindtwo\LaravelWeclappApi\Models\Article;
 use Mindtwo\LaravelWeclappApi\Models\ArticleCategory;
 use Mindtwo\LaravelWeclappApi\Models\ArticlePrice;
@@ -811,6 +812,18 @@ describe('without an entity argument', function () {
         $this->artisan('weclapp:sync quotations')->assertSuccessful();
 
         $held->release();
+    });
+
+    it('frees a lock a killed run left behind, the way the README shows', function () {
+        Http::fake(['*' => Http::response(['result' => []], 200)]);
+        // Owned by a process that no longer exists, so nobody can release() it.
+        Cache::lock(syncLockKey('quotations'), 86400)->get();
+
+        $this->artisan('weclapp:sync quotations')->assertFailed();
+
+        Cache::lock(WeclappSyncCommand::lockKey(DB::connection()->getDatabaseName(), 'quotations'))->forceRelease();
+
+        $this->artisan('weclapp:sync quotations')->assertSuccessful();
     });
 
     it('applies the same guard to the incremental update', function () {
