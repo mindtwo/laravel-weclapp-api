@@ -24,7 +24,7 @@ Line 5: namespace Mindtwo\LaravelWeclappApi\…;   (omitted in config, migration
 ```
 
 The blank line after the opening tag is pint's `blank_line_after_opening_tag`
-rule; `composer lint` puts the declaration on line 3 whatever you write, so
+rule; `composer format` puts the declaration on line 3 whatever you write, so
 write it there.
 
 ### Scope

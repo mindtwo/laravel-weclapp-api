@@ -70,9 +70,7 @@
             "@php vendor/bin/testbench serve"
         ],
         "analyse": "vendor/bin/phpstan analyse --memory-limit=512M",
-        "lint": [
-            "pint"
-        ],
+        "lint": "pint --test --dirty",
         "test": "vendor/bin/pest --no-coverage --parallel",
         "test-coverage": "@php -d memory_limit=512M vendor/bin/pest --coverage --parallel",
         "test-type-coverage": "@php -d memory_limit=512M vendor/bin/pest --type-coverage --parallel",

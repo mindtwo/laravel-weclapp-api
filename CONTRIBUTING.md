@@ -532,8 +532,10 @@ ticket(s):
 **Format:**
 
 - Subject: `type(scope): summary` — `feat`, `fix`, `docs`, `test`, `chore`,
-  `refactor`, `build`, `ci`. Append `!` and add a `BREAKING-CHANGE:` trailer for
-  anything that breaks consumers.
+  `refactor`, `build`, `ci`. Append `!` and add a `BREAKING CHANGE:` footer for
+  anything that breaks consumers. It must be the **last** footer, after
+  `ticket(s):` and `Signed-off-by:`: the changelog parser adds every line after
+  it to the published breaking-change note, ticket links included.
 - Blank line, then a body explaining *why*, not restating the diff.
 - Internal work carries a `ticket(s):` trailer derived from the branch name.
   **Ticket references belong in the body only, never in the subject** — squashed
@@ -542,8 +544,9 @@ ticket(s):
   GitHub issues instead (`Fixes #123`).
 
 Both hooks live in `.husky/` and are installed by `npm ci` (its `prepare`
-script runs husky). `.husky/pre-commit` runs GrumPHP, which lints the staged
-PHP files with Pint; `.husky/commit-msg` runs commitlint, which checks the
+script runs husky). `.husky/pre-commit` runs GrumPHP, which runs `composer lint`: Pint in check
+mode over the staged PHP files (GrumPHP stashes everything else first), so an
+unformatted file blocks the commit and `composer format` fixes it; `.husky/commit-msg` runs commitlint, which checks the
 subject: conventional format, at most 100 characters. After a fresh clone, run
 `npm ci` before the first commit, or neither hook runs.
 

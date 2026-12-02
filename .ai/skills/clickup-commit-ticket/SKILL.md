@@ -79,8 +79,10 @@ ticket(s):
     - [sd-119606](https://app.clickup.com/t/30379192/SD-119606)
 ```
 
-Preserve any `BREAKING-CHANGE:` / `Signed-off-by:` trailers from the squashed
-commits, placing them after the ticket block. Only squash the commits that belong
+Preserve any `Signed-off-by:` and `BREAKING CHANGE:` footers from the squashed
+commits, after the ticket block and with `BREAKING CHANGE:` last: the changelog
+parser adds every line after it to the published breaking-change note, so a
+ticket block below it would leak into `CHANGELOG.md`. Only squash the commits that belong
 to the work being collapsed — leave unrelated pre-existing commits on the branch
 untouched.
 
@@ -92,4 +94,5 @@ untouched.
 - **Never put a ticket id, or any ticket reference, in the subject line.** No
   exceptions, squashes included. Here it also has a concrete cost: semantic-release
   turns the subject into the published `CHANGELOG.md` entry. The `ticket(s):`
-  trailer is unaffected — it lives in the body, which semantic-release ignores.
+  trailer stays out of it only while it comes before any `BREAKING CHANGE:`
+  footer, which must always be the last footer.

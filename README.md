@@ -573,10 +573,12 @@ Note that `WECLAPP_TOKEN` is not simply prefixed — it becomes
 replacement: a call is queued by asking its proxy for `->getJob()`.
 
 **If you have published `config/weclapp-api.php`**, your copy takes precedence
-over the package's, so nothing breaks until you re-publish — but the two have
-silently diverged. Rename the `env()` keys in your published config as well,
-otherwise re-publishing swaps in the new names and leaves your old `.env`
-unread. `tests/Vendor/ConfigEnvNamesTest.php` pins the package config and
+over the package's and keeps the old names and the old parsing. Renaming its
+`env()` keys is not enough: an early copy reads the writes flag with
+`(bool) env(...)`, so a blank `MINDTWO_WECLAPP_WRITES_ENABLED=` line turns
+production writes off. Re-publish it with
+`php artisan vendor:publish --tag=weclapp-api-config --force` and re-apply your
+own edits. `tests/Vendor/ConfigEnvNamesTest.php` pins the package config and
 `.env.example` to each other.
 
 ### Migrations are published, not loaded automatically
@@ -619,7 +621,13 @@ table published from an earlier build lacks:
   `weclapp_reports` tables with their `Amount` and `Report` models and
   `Quotation::report()` — none of them was a Weclapp resource;
 - `weclapp_quotations.status_id` is gone: a local number for three of the five
-  statuses that no sync ever wrote; `status` holds Weclapp's value.
+  statuses that no sync ever wrote; `status` holds Weclapp's value;
+- indexes on the relation keys `weclapp_articles.article_category_id`,
+  `weclapp_quotations.customer_id`, `weclapp_sales_orders.customer_id` and
+  `quotation_id`, and `weclapp_projects.customer_id`, and on the new columns
+  `weclapp_parties.is_customer`, `is_supplier` and `weclapp_articles.visible` —
+  without them every `customer()`, `quotation()` or `category()` relation scans
+  the whole table.
 
 A mirror holds no data of its own, so the straightforward path is to rebuild
 the tables. The published files keep the package's names, which an earlier
@@ -635,11 +643,19 @@ build may already have recorded as run, so clear those records too — otherwise
 
 Writing alter migrations by hand works too; the list above is complete.
 
-### Sync entities
+### Commands and typed updates
 
 `weclapp:sync customers` and `weclapp:sync suppliers` are now one
 `weclapp:sync parties`; filter on `is_customer` / `is_supplier`, or use
 `Party::customers()` / `Party::suppliers()`.
+
+Neither command accepts `--isolated` any more; a schedule that still passes it
+fails with "The "--isolated" option does not exist". Drop the option: both
+commands now take a lock per entity, which needs a cache store that supports
+locks (see [Mirroring entities](#mirroring-entities)).
+
+A typed `update()` now changes only the given fields; pass `partial: false`
+where you relied on the full replace.
 
 ## Changelog
 
