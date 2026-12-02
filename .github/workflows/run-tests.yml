@@ -32,7 +32,7 @@ jobs:
         # lowest version these require, not to composer.json's ^12.0 / ^13.0.
         include:
           - laravel: 13.*
-            testbench: ^11.1
+            testbench: ^11.3
           - laravel: 12.*
             testbench: ^10.12
 

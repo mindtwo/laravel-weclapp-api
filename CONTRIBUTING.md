@@ -84,7 +84,7 @@ Help improve test coverage by:
 
 - PHP 8.5 or higher
 - Composer 2
-- Node.js 24 (`lts/krypton`, see `.nvmrc`; requires `>=24.18.0`) and npm 12 (pinned to `12.0.2` via the `packageManager` field, requires `>=12.0.0`) — used for commit tooling and releases. Node 24 ships npm 11, so install npm 12 once with `npm install -g npm@12`
+- Node.js 26 (`lts/lithium`, see `.nvmrc`; requires `>=26.13.0`, which semantic-release 26 needs) and npm 12 (pinned to `12.2.3` via the `packageManager` field, requires `>=12.0.0`) — used for commit tooling and releases. Node 26 ships npm 11, so install npm 12 once with `npm install -g npm@12`
 - Git
 
 ### Initial Setup
