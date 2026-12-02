@@ -36,6 +36,7 @@
 /grumphp.yml            export-ignore
 /release.config.cjs     export-ignore
 /release.js             export-ignore
+/justfile               export-ignore
 
 # Node toolchain — the package itself ships no JS
 /.nvmrc                 export-ignore

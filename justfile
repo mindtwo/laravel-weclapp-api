@@ -1,0 +1,48 @@
+# Release recipes. semantic-release runs locally, never in CI: the tag and the
+# release commit are pushed over the developer's own SSH key.
+
+set dotenv-load := true
+
+export GITHUB_URL := env("GITHUB_URL", "git@github.com:mindtwo/laravel-weclapp-api.git")
+
+default:
+    @just --list
+
+# Show the next version and its notes without tagging or pushing anything
+release-dry: _preflight
+    PATH="$(just _node-bin):$PATH" npm run release-dry
+
+# Tag, write CHANGELOG.md and push the release commit to main
+[confirm("Tag and push a release of laravel-weclapp-api to main? [y/N]")]
+release: _preflight
+    PATH="$(just _node-bin):$PATH" npm run release-local
+
+_preflight:
+    #!/bin/sh
+    set -eu
+    branch="$(git rev-parse --abbrev-ref HEAD)"
+    # A remote named `main` makes the ref ambiguous: git reports `heads/main`,
+    # semantic-release no longer sees the release branch and skips silently.
+    if [ "$branch" = "heads/main" ]; then
+        echo "The branch is detected as heads/main because a remote is named main." >&2
+        echo "Rename it first: git remote rename main origin" >&2
+        exit 1
+    fi
+    PATH="$(just _node-bin):$PATH"
+    major="$(node -p 'process.versions.node.split(".")[0]')"
+    if [ "$major" -lt 26 ]; then
+        echo "Node 26 or newer is required, found $(node -v)." >&2
+        exit 1
+    fi
+    [ -d node_modules ] || npm ci
+
+# package.json requires Node 26; the default node on PATH is usually older,
+# so Herd's newest nvm-installed 26.x is put first when present.
+_node-bin:
+    #!/bin/sh
+    dir="$(ls -d "$HOME/Library/Application Support/Herd/config/nvm/versions/node"/v26.* 2>/dev/null | sort -V | tail -1)"
+    if [ -n "$dir" ]; then
+        echo "$dir/bin"
+    else
+        dirname "$(command -v node)"
+    fi
