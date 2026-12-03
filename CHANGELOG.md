@@ -2,6 +2,16 @@
 
 All notable changes to `laravel-weclapp-api` will be documented in this file.
 
+## [1.0.1](https://github.com/mindtwo/laravel-weclapp-api/compare/v1.0.0...v1.0.1) (2026-12-03)
+
+### Bug Fixes
+
+* **client:** type the decoded records as stdClass ([#46](https://github.com/mindtwo/laravel-weclapp-api/issues/46)) ([7db96b8](https://github.com/mindtwo/laravel-weclapp-api/commit/7db96b870e0d57a4e89cc1661194f4f6f1e8656d))
+
+### Build System
+
+* **release:** local release recipes and the 1.0.0 changelog entry ([#45](https://github.com/mindtwo/laravel-weclapp-api/issues/45)) ([494f455](https://github.com/mindtwo/laravel-weclapp-api/commit/494f455bc1678e20887e1559fb2a88b6ec3c96ec))
+
 ## 1.0.0 (2026-12-02)
 
 ### ⚠ BREAKING CHANGES
