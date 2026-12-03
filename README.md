@@ -539,9 +539,8 @@ and is described in [CONTRIBUTING](CONTRIBUTING.md#adding-a-mirror-entity-or-syn
 
 ## Upgrading from a pre-release build
 
-Nothing has been tagged yet. These notes are for applications that installed
-this package from its development branch before the first release; a fresh
-install can skip them.
+These notes are for applications that installed this package from its
+development branch before 1.0.0; a fresh install can skip them.
 
 ### Environment variables are `MINDTWO_WECLAPP_*` prefixed
 
