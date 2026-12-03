@@ -346,7 +346,8 @@ The inherited methods return:
 
 - `query(array $filters = []): Illuminate\Support\Collection` — all pages merged,
   or just one page when `$filters` holds `page` (sorted by id unless it sorts)
-- `find(string|int $id): ?object` — `null` on 404
+- `find(string|int $id): ?object` — `null` on 404; `UnexpectedValueException`
+  on a 2xx without a JSON object
 - `count(array $filters = []): int`
 - `create(array)`, `update(string|int $id, array, bool $partial = true)`,
   `delete(string|int $id)` — a `LazyResponseProxy`; `update()` changes only

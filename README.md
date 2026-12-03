@@ -140,7 +140,8 @@ $movements = WeclappClient::warehouseStockMovements()->query(['page' => 3, 'page
 // holding one page in memory (the mirror sync reads this way)
 WeclappClient::lazy('warehouseStockMovement')->each(fn (object $movement) => /* … */);
 
-// A single record, or null on 404
+// A single record, or null on 404; a 2xx without a JSON object (an empty body,
+// a maintenance page) throws UnexpectedValueException instead of reading as missing
 $article = WeclappClient::articles()->find(20001);
 
 // A count
