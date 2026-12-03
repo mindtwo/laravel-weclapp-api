@@ -38,12 +38,16 @@ it('finds a single record by id', function () {
     expect(WeclappClient::articles()->find(42)?->name)->toBe('Widget');
 });
 
-it('refuses a 2xx that carries no record instead of returning it', function () {
-    Http::fake(['*/article/id/42' => Http::response([['id' => '42']], 200)]);
+it('refuses a 2xx that carries no record', function (mixed $body) {
+    Http::fake(['*/article/id/42' => Http::response($body, 200)]);
 
     expect(fn () => WeclappClient::articles()->find(42))
         ->toThrow(UnexpectedValueException::class, 'Weclapp answered /article/id/42 without a record.');
-});
+})->with([
+    'a list'        => [[['id' => '42']]],
+    'an empty body' => [''],
+    'an HTML page'  => ['<html>maintenance</html>'],
+]);
 
 it('counts records via the count sub-resource', function () {
     Http::fake(['*/salesOrder/count*' => Http::response(['result' => 7], 200)]);
