@@ -31,8 +31,11 @@ Applications on a pre-release build must follow
 
 ### Bug Fixes
 
-* Retries resend only what is safe: no resend after a connection error, a server
-  error on a queued `POST`, or for an array write; exponential back-off on `429`.
+* Retries resend only what is safe: a `POST` is never resent after a connection error
+  or a `5xx`, while `GET`, `HEAD`, `PUT` and `DELETE` are; every method backs off
+  exponentially on `429`.
+* A response proxy never sends its request twice: it rethrows a failed send on every
+  later access and refuses array-key writes.
 * Collections page by id cursor and stop on an empty or bad page instead of returning
   a partial result.
 * The sync streams records, keeps going when one entity fails, locks each entity per
