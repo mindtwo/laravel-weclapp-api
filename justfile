@@ -34,9 +34,9 @@ _preflight:
         exit 1
     fi
     PATH="$(just _node-bin):$PATH"
-    major="$(node -p 'process.versions.node.split(".")[0]')"
-    if [ "$major" -lt 26 ]; then
-        echo "Node 26 or newer is required, found $(node -v)." >&2
+    # release.js calls semantic-release's API, so its own engines check never runs.
+    if ! node -e 'const [a, b] = process.versions.node.split(".").map(Number); process.exit(a > 26 || (a === 26 && b >= 13) ? 0 : 1)'; then
+        echo "Node 26.13 or newer is required, found $(node -v)." >&2
         exit 1
     fi
     [ -d node_modules ] || npm ci
