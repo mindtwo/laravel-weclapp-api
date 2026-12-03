@@ -24,6 +24,15 @@ _preflight:
         echo "Rename it first: git remote rename main origin" >&2
         exit 1
     fi
+    if [ "$branch" != "main" ]; then
+        echo "Release from main, not $branch." >&2
+        exit 1
+    fi
+    # @semantic-release/git commits CHANGELOG.md, package.json and package-lock.json as they are on disk.
+    if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+        echo "The working tree has uncommitted changes; commit or discard them first." >&2
+        exit 1
+    fi
     PATH="$(just _node-bin):$PATH"
     major="$(node -p 'process.versions.node.split(".")[0]')"
     if [ "$major" -lt 26 ]; then
