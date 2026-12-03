@@ -100,32 +100,17 @@ module.exports = {
         [
             "@semantic-release/commit-analyzer",
             {
-                "parserOpts" : {
-                    "noteKeywords" : [
-                        "BREAKING CHANGE",
-                        "BREAKING CHANGES",
-                        "BREAKING-CHANGE"
-                    ]
-                },
                 // conventionalcommits, like the notes generator below: the angular
                 // preset's header pattern has no "!" and would give a
-                // `feat(x)!: …` commit no type at all.
-                "preset" : "conventionalcommits",
-                "ignoreCommits" : (commit) => {
-                    return commit.merge && commit.merge.includes("main");
-                }
+                // `feat(x)!: …` commit no type at all. Its default note keywords are
+                // exactly the footers CONTRIBUTING prescribes: BREAKING CHANGE and
+                // BREAKING-CHANGE.
+                "preset" : "conventionalcommits"
             }
         ],
         [
             "@semantic-release/release-notes-generator",
             {
-                "parserOpts" : {
-                    "noteKeywords" : [
-                        "BREAKING CHANGE",
-                        "BREAKING CHANGES",
-                        "BREAKING-CHANGE"
-                    ]
-                },
                 "preset" : "conventionalcommits",
                 "presetConfig" : {
                     "types" : [
@@ -186,9 +171,6 @@ module.exports = {
                         "subject",
                         "scope"
                     ]
-                },
-                "ignoreCommits" : (commit) => {
-                    return commit.merge && commit.merge.includes("main");
                 }
             }
         ],

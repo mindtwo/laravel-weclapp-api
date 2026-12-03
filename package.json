@@ -4,7 +4,6 @@
   "scripts": {
     "commit": "commit",
     "prepare": "husky",
-    "release": "concurrently \"husky\" \"node release.js\"",
     "release-dry": "node release.js --dry-run",
     "release-local": "concurrently \"husky\" \"node release.js --no-ci\"",
     "test": "husky"

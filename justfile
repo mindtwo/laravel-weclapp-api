@@ -6,12 +6,12 @@ default:
 
 # Show the next version and its notes without tagging or pushing anything
 release-dry: _preflight
-    PATH="$(just _node-bin):$PATH" npm run release-dry
+    PATH="$({{just_executable()}} _node-bin):$PATH" npm run release-dry
 
 # Tag, write CHANGELOG.md and push the release commit to main
 [confirm("Tag and push a release of laravel-weclapp-api to main? [y/N]")]
 release: _preflight
-    PATH="$(just _node-bin):$PATH" npm run release-local
+    PATH="$({{just_executable()}} _node-bin):$PATH" npm run release-local
 
 _preflight:
     #!/bin/sh
@@ -33,21 +33,26 @@ _preflight:
         echo "The working tree has uncommitted changes; commit or discard them first." >&2
         exit 1
     fi
-    PATH="$(just _node-bin):$PATH"
+    PATH="$({{just_executable()}} _node-bin):$PATH"
     # release.js calls semantic-release's API, so its own engines check never runs.
     if ! node -e 'const [a, b] = process.versions.node.split(".").map(Number); process.exit(a > 26 || (a === 26 && b >= 13) ? 0 : 1)'; then
         echo "Node 26.13 or newer is required, found $(node -v)." >&2
         exit 1
     fi
-    [ -d node_modules ] || npm ci
+    # npm writes node_modules/.package-lock.json on every install; a newer lock means a stale install.
+    [ node_modules/.package-lock.json -nt package-lock.json ] || npm ci
 
-# package.json requires Node 26; the default node on PATH is usually older,
-# so Herd's newest nvm-installed 26.x is put first when present.
+# package.json requires Node 26; the default node on PATH is usually older, so
+# Herd's newest nvm-installed 26.x is put first when present. Without Herd (nvm,
+# fnm, .nvmrc) the node on PATH is used, and the preflight checks its version.
 _node-bin:
     #!/bin/sh
     dir="$(ls -d "$HOME/Library/Application Support/Herd/config/nvm/versions/node"/v26.* 2>/dev/null | sort -V | tail -1)"
     if [ -n "$dir" ]; then
         echo "$dir/bin"
-    else
+    elif command -v node >/dev/null 2>&1; then
         dirname "$(command -v node)"
+    else
+        echo "No Node found: install Node 26.13 or newer (see .nvmrc)." >&2
+        exit 1
     fi
