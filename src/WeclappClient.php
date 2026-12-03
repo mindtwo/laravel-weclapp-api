@@ -459,7 +459,9 @@ class WeclappClient
      *
      * A 2xx without a `result` array (a maintenance page, an empty body) would
      * otherwise read as an empty page and end the walk as if the collection were
-     * complete, and the sync would archive every record behind it.
+     * complete, and the sync would archive every record behind it. An entry
+     * that is not a record fails the page for the same reason: dropping it would
+     * read as a deleted record.
      *
      * @throws UnexpectedValueException
      *
@@ -473,7 +475,17 @@ class WeclappClient
             throw new UnexpectedValueException(sprintf('Weclapp answered /%s without a result list.', $endpoint));
         }
 
-        return array_values(array_filter($body->result, static fn (mixed $record): bool => $record instanceof stdClass));
+        $records = [];
+
+        foreach ($body->result as $record) {
+            if (! $record instanceof stdClass) {
+                throw new UnexpectedValueException(sprintf('Weclapp answered /%s with a result entry that is not a record.', $endpoint));
+            }
+
+            $records[] = $record;
+        }
+
+        return $records;
     }
 
     /**

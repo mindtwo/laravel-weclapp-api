@@ -138,7 +138,7 @@ $movements = WeclappClient::warehouseStockMovements()->query(['page' => 3, 'page
 
 // A collection too large to hold at once: walk it page by page by id cursor,
 // holding one page in memory (the mirror sync reads this way)
-WeclappClient::lazy('warehouseStockMovement')->each(fn (object $movement) => /* … */);
+WeclappClient::lazy('warehouseStockMovement')->each(fn (stdClass $movement) => /* … */);
 
 // A single record, or null on 404; a 2xx without a JSON object (an empty body,
 // a maintenance page) throws UnexpectedValueException instead of reading as missing
@@ -354,7 +354,7 @@ records; actions go through `post()`, `download()` or `upload()`:
 
 ```php
 WeclappClient::get('article', ['articleNumber-eq' => 'A-1']); // paginated Collection
-WeclappClient::find('unit', 5);                               // ?object
+WeclappClient::find('unit', 5);                               // ?stdClass
 WeclappClient::count('article');                              // int
 WeclappClient::post('quotation', $payload, dryRun: true);     // array
 WeclappClient::put('article', 7, $payload);                   // array

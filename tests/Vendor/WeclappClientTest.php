@@ -650,6 +650,15 @@ describe('a page without a result list', function () {
 
         expect(fn () => WeclappClient::get('party', ['page' => 1]))->toThrow(UnexpectedValueException::class);
     });
+
+    it('fails the walk on a result entry that is not a record instead of dropping it', function () {
+        Http::fakeSequence()
+            ->push(['result' => [['id' => '1'], ['id' => '2']]], 200)
+            ->push(['result' => ['3', ['id' => '4']]], 200);
+
+        expect(fn () => WeclappClient::lazy('party')->all())
+            ->toThrow(UnexpectedValueException::class, 'Weclapp answered /party with a result entry that is not a record.');
+    });
 });
 
 describe('the raw client', function () {
