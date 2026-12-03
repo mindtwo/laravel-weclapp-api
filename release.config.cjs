@@ -94,39 +94,23 @@ const allReleaseAssets = [...changedAssets, ...checksumFiles];
  */
 module.exports = {
     "branches" : ["main"],
-    "repositoryUrl" : process.env.GITHUB_URL,
+    // `||`, not `??`: .env.example ships a blank GITHUB_URL, which must still fall back to SSH.
+    "repositoryUrl" : process.env.GITHUB_URL || "git@github.com:mindtwo/laravel-weclapp-api.git",
     "plugins" : [
         [
             "@semantic-release/commit-analyzer",
             {
-                "parserOpts" : {
-                    "noteKeywords" : [
-                        "BREAKING CHANGE",
-                        "BREAKING CHANGES",
-                        "BREAKING-CHANGE",
-                        "BREAKING"
-                    ]
-                },
                 // conventionalcommits, like the notes generator below: the angular
                 // preset's header pattern has no "!" and would give a
-                // `feat(x)!: …` commit no type at all.
-                "preset" : "conventionalcommits",
-                "ignoreCommits" : (commit) => {
-                    return commit.merge && commit.merge.includes("main");
-                }
+                // `feat(x)!: …` commit no type at all. Its default note keywords are
+                // exactly the footers CONTRIBUTING prescribes: BREAKING CHANGE and
+                // BREAKING-CHANGE.
+                "preset" : "conventionalcommits"
             }
         ],
         [
             "@semantic-release/release-notes-generator",
             {
-                "parserOpts" : {
-                    "noteKeywords" : [
-                        "BREAKING CHANGE",
-                        "BREAKING CHANGES",
-                        "BREAKING-CHANGE",
-                        "BREAKING"
-                    ]
-                },
                 "preset" : "conventionalcommits",
                 "presetConfig" : {
                     "types" : [
@@ -187,13 +171,16 @@ module.exports = {
                         "subject",
                         "scope"
                     ]
-                },
-                "ignoreCommits" : (commit) => {
-                    return commit.merge && commit.merge.includes("main");
                 }
             }
         ],
-        "@semantic-release/changelog",
+        [
+            "@semantic-release/changelog",
+            {
+                // Must match the head of CHANGELOG.md, or the notes land above the title.
+                "changelogTitle" : "# Changelog\n\nAll notable changes to `laravel-weclapp-api` will be documented in this file."
+            }
+        ],
         [
             "@semantic-release/git",
             {
