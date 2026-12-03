@@ -1,10 +1,6 @@
 # Release recipes. semantic-release runs locally, never in CI: the tag and the
 # release commit are pushed over the developer's own SSH key.
 
-set dotenv-load := true
-
-export GITHUB_URL := env("GITHUB_URL", "git@github.com:mindtwo/laravel-weclapp-api.git")
-
 default:
     @just --list
 

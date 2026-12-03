@@ -94,7 +94,8 @@ const allReleaseAssets = [...changedAssets, ...checksumFiles];
  */
 module.exports = {
     "branches" : ["main"],
-    "repositoryUrl" : process.env.GITHUB_URL,
+    // `||`, not `??`: .env.example ships a blank GITHUB_URL, which must still fall back to SSH.
+    "repositoryUrl" : process.env.GITHUB_URL || "git@github.com:mindtwo/laravel-weclapp-api.git",
     "plugins" : [
         [
             "@semantic-release/commit-analyzer",
