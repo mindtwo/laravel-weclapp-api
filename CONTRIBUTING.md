@@ -86,6 +86,7 @@ Help improve test coverage by:
 - Composer 2
 - Node.js 26 (`lts/lithium`, see `.nvmrc`; requires `>=26.13.0`, which semantic-release 26 needs) and npm 12 (pinned to `12.2.3` via the `packageManager` field, requires `>=12.0.0`) — used for commit tooling and releases. Node 26 ships npm 11, so install npm 12 once with `npm install -g npm@12`
 - Git
+- [just](https://github.com/casey/just) 1.23 or newer, only to cut a release (see [Releasing](#releasing))
 
 ### Initial Setup
 
@@ -549,6 +550,23 @@ mode over the staged PHP files (GrumPHP stashes everything else first), so an
 unformatted file blocks the commit and `composer format` fixes it; `.husky/commit-msg` runs commitlint, which checks the
 subject: conventional format, at most 100 characters. After a fresh clone, run
 `npm ci` before the first commit, or neither hook runs.
+
+### Releasing
+
+Releases run locally, never in CI: semantic-release tags the version, writes
+`CHANGELOG.md` and pushes the release commit straight to `main` over your own SSH
+key. You need push rights to `main`, Node `>=26.13.0` and `just` 1.23 or newer. The
+recipes put Herd's newest Node 26 first on `PATH` when one is installed, and
+otherwise use the `node` on `PATH`.
+
+1. Check out `main` with a clean working tree, up to date with GitHub.
+2. `just release-dry` shows the next version and its notes without tagging or pushing.
+3. `just release` asks for confirmation, then tags and pushes.
+
+The remote must be named `origin`. A remote named `main` makes git report the branch
+as `heads/main`, and semantic-release then skips silently, so the preflight refuses
+and asks for `git remote rename main origin`. A `GITHUB_URL` in `.env` overrides the
+SSH repository URL; left blank, it falls back to SSH.
 
 ### Pull Request Process
 
