@@ -175,6 +175,7 @@ use Mindtwo\LaravelWeclappApi\Http\Endpoints\WeclappOs;
 use Mindtwo\LaravelWeclappApi\Http\Endpoints\WorkScheduleProfile;
 use Psr\Http\Message\RequestInterface;
 use RuntimeException;
+use stdClass;
 use Symfony\Component\HttpFoundation\Request;
 use Throwable;
 use UnexpectedValueException;
@@ -307,7 +308,7 @@ class WeclappClient
      * @throws InvalidArgumentException for an `offset` without `page`
      * @throws UnexpectedValueException when Weclapp ignores the cursor or `page`, or returns records without an id
      *
-     * @return Collection<int, object>
+     * @return Collection<int, stdClass>
      */
     public function get(string $endpoint, array $params = []): Collection
     {
@@ -355,9 +356,9 @@ class WeclappClient
      *
      * @throws InvalidArgumentException for `page` or `offset`, which address a single page
      *
-     * @return LazyCollection<int, object> iterating it throws RequestException on a failed
-     *                                     page, and UnexpectedValueException when Weclapp ignores
-     *                                     the cursor or `page`, or returns records without an id
+     * @return LazyCollection<int, stdClass> iterating it throws RequestException on a failed
+     *                                       page, and UnexpectedValueException when Weclapp ignores
+     *                                       the cursor or `page`, or returns records without an id
      */
     public function lazy(string $endpoint, array $params = []): LazyCollection
     {
@@ -379,7 +380,7 @@ class WeclappClient
     /**
      * @param array<string, mixed> $params
      *
-     * @return Generator<int, object>
+     * @return Generator<int, stdClass>
      */
     private function walk(string $endpoint, array $params): Generator
     {
@@ -458,11 +459,13 @@ class WeclappClient
      *
      * A 2xx without a `result` array (a maintenance page, an empty body) would
      * otherwise read as an empty page and end the walk as if the collection were
-     * complete, and the sync would archive every record behind it.
+     * complete, and the sync would archive every record behind it. An entry
+     * that is not a record fails the page for the same reason: dropping it would
+     * read as a deleted record.
      *
      * @throws UnexpectedValueException
      *
-     * @return list<object>
+     * @return list<stdClass>
      */
     private function records(Response $response, string $endpoint): array
     {
@@ -472,7 +475,17 @@ class WeclappClient
             throw new UnexpectedValueException(sprintf('Weclapp answered /%s without a result list.', $endpoint));
         }
 
-        return array_values(array_filter($body->result, 'is_object'));
+        $records = [];
+
+        foreach ($body->result as $record) {
+            if (! $record instanceof stdClass) {
+                throw new UnexpectedValueException(sprintf('Weclapp answered /%s with a result entry that is not a record.', $endpoint));
+            }
+
+            $records[] = $record;
+        }
+
+        return $records;
     }
 
     /**
@@ -496,6 +509,9 @@ class WeclappClient
      * Fetch a single record by id. Returns null on a 404.
      *
      * @throws RequestException
+     * @throws UnexpectedValueException when a 2xx carries no JSON object
+     *
+     * @return stdClass|null
      */
     public function find(string $endpoint, string|int $id): ?object
     {
@@ -507,7 +523,13 @@ class WeclappClient
 
         $response->throw();
 
-        return $response->object();
+        $record = $response->object();
+
+        if (! $record instanceof stdClass) {
+            throw new UnexpectedValueException(sprintf('Weclapp answered /%s/id/%s without a record.', $endpoint, $id));
+        }
+
+        return $record;
     }
 
     /**

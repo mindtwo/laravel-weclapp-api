@@ -7,9 +7,12 @@ namespace Mindtwo\LaravelWeclappApi\Http\Endpoints;
 use BadMethodCallException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Collection;
+use InvalidArgumentException;
 use Mindtwo\LaravelWeclappApi\Http\LazyResponseProxy;
 use Mindtwo\LaravelWeclappApi\WeclappClient;
+use stdClass;
 use Symfony\Component\HttpFoundation\Request;
+use UnexpectedValueException;
 
 /**
  * Base class for a typed Weclapp entity endpoint.
@@ -72,8 +75,10 @@ abstract class Endpoint
      * @param array<string, mixed> $filters
      *
      * @throws RequestException
+     * @throws InvalidArgumentException for an `offset` without `page`
+     * @throws UnexpectedValueException when Weclapp ignores the cursor or `page`, or answers without records
      *
-     * @return Collection<int, object>
+     * @return Collection<int, stdClass>
      */
     public function query(array $filters = []): Collection
     {
@@ -84,6 +89,9 @@ abstract class Endpoint
      * Fetch a single record by id, or null when it does not exist.
      *
      * @throws RequestException
+     * @throws UnexpectedValueException when a 2xx carries no record
+     *
+     * @return stdClass|null
      */
     public function find(string|int $id): ?object
     {
